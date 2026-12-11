@@ -1,4 +1,5 @@
 #include "plugin.hpp"
+#include "seq1_controls.hpp"
 
 struct SEQ1 : Module {
     enum ParamIds {
@@ -147,12 +148,9 @@ struct SEQ1 : Module {
     dsp::SchmittTrigger clearTrigger;
     
     bool noteEnabled[12] = {
-        true, false, true, false,
-        true, true, false,
-        true, false,
-        true, false,
-        true
-        
+        false, false, false, false,
+        false, false, false, false,
+        false, false, false, false
     };
     
     int ranges[24];
@@ -168,6 +166,12 @@ struct SEQ1 : Module {
     int shift3 = 0;
 
     float lightTimer = 0.f;
+
+    // V/Oct output mode (issue #3): 0 = continuous (original behaviour),
+    // 1..3 = sample & hold the V/Oct value on a hit of trigger 1, 2 or 3.
+    int cvSampleSource = 0;
+    float heldCv = 0.f;
+    bool heldCvValid = false;
 
     bool euclid(int step, int hits, int length) {
         if (hits <= 0)
@@ -193,30 +197,80 @@ struct SEQ1 : Module {
         configOutput(TRIG3_OUTPUT, "Trigger 3");
 
         configParam(GENERATE_PARAM, 0.f, 1.f, 0.f, "Generate");
-        configParam(LENGTH_PARAM, 1.f, 16.f, 8.f, "Length");
+        configParam(LENGTH_PARAM, 1.f, 16.f, 1.f, "Length");
         paramQuantities[LENGTH_PARAM]->snapEnabled = true;
-        configParam(SCALE_PARAM, 1.f, 8.f, 2.f, "Scale");
+        configParam(SCALE_PARAM, 1.f, 8.f, 1.f, "Scale");
         paramQuantities[SCALE_PARAM]->snapEnabled = true;
 
-        configParam(EUCL1_PARAM, 0.f, 16.f, 4.f, "Euclidean 1");
-        configParam(EUCL2_PARAM, 0.f, 16.f, 5.f, "Euclidean 2");
-        configParam(EUCL3_PARAM, 0.f, 16.f, 7.f, "Euclidean 3");
+        configParam(EUCL1_PARAM, 0.f, 16.f, 0.f, "Euclidean 1");
+        configParam(EUCL2_PARAM, 0.f, 16.f, 0.f, "Euclidean 2");
+        configParam(EUCL3_PARAM, 0.f, 16.f, 0.f, "Euclidean 3");
         paramQuantities[EUCL1_PARAM]->snapEnabled = true;
         paramQuantities[EUCL2_PARAM]->snapEnabled = true;
         paramQuantities[EUCL3_PARAM]->snapEnabled = true;
 
-        configParam(NOTE_C_PARAM, 0.f, 1.f, 1.f, "C");
+        configParam(NOTE_C_PARAM, 0.f, 1.f, 0.f, "C");
         configParam(NOTE_CS_PARAM, 0.f, 1.f, 0.f, "C#");
-        configParam(NOTE_D_PARAM, 0.f, 1.f, 1.f, "D");
+        configParam(NOTE_D_PARAM, 0.f, 1.f, 0.f, "D");
         configParam(NOTE_DS_PARAM, 0.f, 1.f, 0.f, "D#");
-        configParam(NOTE_E_PARAM, 0.f, 1.f, 1.f, "E");
-        configParam(NOTE_F_PARAM, 0.f, 1.f, 1.f, "F");
+        configParam(NOTE_E_PARAM, 0.f, 1.f, 0.f, "E");
+        configParam(NOTE_F_PARAM, 0.f, 1.f, 0.f, "F");
         configParam(NOTE_FS_PARAM, 0.f, 1.f, 0.f, "F#");
-        configParam(NOTE_G_PARAM, 0.f, 1.f, 1.f, "G");
+        configParam(NOTE_G_PARAM, 0.f, 1.f, 0.f, "G");
         configParam(NOTE_GS_PARAM, 0.f, 1.f, 0.f, "G#");
-        configParam(NOTE_A_PARAM, 0.f, 1.f, 1.f, "A");
+        configParam(NOTE_A_PARAM, 0.f, 1.f, 0.f, "A");
         configParam(NOTE_AS_PARAM, 0.f, 1.f, 0.f, "A#");
-        configParam(NOTE_B_PARAM, 0.f, 1.f, 1.f, "B");
+        configParam(NOTE_B_PARAM, 0.f, 1.f, 0.f, "B");
+
+        updateRanges();
+    }
+
+    json_t* dataToJson() override {
+        json_t* rootJ = json_object();
+        json_t* notesJ = json_array();
+
+        for (int i = 0; i < 12; i++) {
+            json_array_append_new(notesJ, json_boolean(noteEnabled[i]));
+        }
+
+        json_object_set_new(rootJ, "noteEnabled", notesJ);
+        json_object_set_new(rootJ, "cvSampleSource", json_integer(cvSampleSource));
+        return rootJ;
+    }
+
+    void dataFromJson(json_t* rootJ) override {
+        json_t* notesJ = json_object_get(rootJ, "noteEnabled");
+
+        for (int i = 0; i < 12; i++) {
+            noteEnabled[i] = false;
+        }
+
+        if (json_is_array(notesJ)) {
+            for (int i = 0; i < 12 && i < (int)json_array_size(notesJ); i++) {
+                noteEnabled[i] = json_is_true(json_array_get(notesJ, i));
+            }
+        }
+
+        json_t* sourceJ = json_object_get(rootJ, "cvSampleSource");
+        cvSampleSource = 0;
+        if (json_is_integer(sourceJ)) {
+            int source = (int)json_integer_value(sourceJ);
+            if (source >= 0 && source <= 3)
+                cvSampleSource = source;
+        }
+        heldCvValid = false;
+
+        updateRanges();
+    }
+
+    void fromJson(json_t* rootJ) override {
+        Module::fromJson(rootJ);
+
+        for (int i = 0; i < 12; i++) {
+            params[NOTE_C_PARAM + i].setValue(0.f);
+            noteTriggers[i].reset();
+            noteTriggers[i].process(0.f);
+        }
 
         updateRanges();
     }
@@ -262,7 +316,8 @@ struct SEQ1 : Module {
 
     void process(const ProcessArgs& args) override {
 
-        
+        bool sampleCvNow = false;
+
         lightTimer -= args.sampleTime;
         if (lightTimer < 0.f)
             lightTimer = 0.f;
@@ -338,14 +393,23 @@ struct SEQ1 : Module {
             int pos2 = (step + shift2) % length;
             int pos3 = (step + shift3) % length;
 
-            if (euclid(pos1, hits1, length))
+            if (euclid(pos1, hits1, length)) {
                 trig1Pulse.trigger(0.005f);
+                if (cvSampleSource == 1)
+                    sampleCvNow = true;
+            }
 
-            if (euclid(pos2, hits2, length))
+            if (euclid(pos2, hits2, length)) {
                 trig2Pulse.trigger(0.005f);
+                if (cvSampleSource == 2)
+                    sampleCvNow = true;
+            }
 
-            if (euclid(pos3, hits3, length))
+            if (euclid(pos3, hits3, length)) {
                 trig3Pulse.trigger(0.005f);
+                if (cvSampleSource == 3)
+                    sampleCvNow = true;
+            }
             
             step++;
 
@@ -471,7 +535,19 @@ struct SEQ1 : Module {
         float cv =
             note / 12.f;
 
-        outputs[CV_OUTPUT].setVoltage(cv);
+        if (cvSampleSource == 0) {
+            outputs[CV_OUTPUT].setVoltage(cv);
+        }
+        else {
+            // Sample & hold: take a new value only when the chosen trigger fires.
+            // The first time the mode is active the current value is taken, so the
+            // output never jumps to 0 V.
+            if (sampleCvNow || !heldCvValid) {
+                heldCv = cv;
+                heldCvValid = true;
+            }
+            outputs[CV_OUTPUT].setVoltage(heldCv);
+        }
 
     }
 };
@@ -480,12 +556,10 @@ struct SEQ1Widget : ModuleWidget {
     SEQ1Widget(SEQ1* module) {
         setModule(module);
 
-        box.size = Vec(40, 380);
-
         setPanel(createPanel(asset::plugin(pluginInstance, "res/seq1.svg")));
         
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(30, 14)),
+            mm2px(Vec(31, 14.9)),
             module,
             SEQ1::CLEAR_PARAM
         ));
@@ -493,7 +567,7 @@ struct SEQ1Widget : ModuleWidget {
         // Riga superiore
         for (int i = 0; i < 8; i++) {
             addChild(createLightCentered<SmallLight<RedLight>>(
-                mm2px(Vec(8.0 + i * (34.0 / 7.0), 65)),
+                mm2px(Vec(6.9 + i * (32.4 / 7.0), 65)),
                 module,
                 SEQ1::BIT1_LIGHT + i
             ));
@@ -502,7 +576,7 @@ struct SEQ1Widget : ModuleWidget {
         // Riga inferiore
         for (int i = 0; i < 8; i++) {
             addChild(createLightCentered<SmallLight<RedLight>>(
-                mm2px(Vec(8.0 + i * (34.0 / 7.0), 75.5)),
+                mm2px(Vec(6.9 + i * (32.4 / 7.0), 75.5)),
                 module,
                 SEQ1::BIT9_LIGHT + i
             ));
@@ -510,13 +584,13 @@ struct SEQ1Widget : ModuleWidget {
         
         for (int i = 0; i < 8; i++) {
             addChild(createLightCentered<TinyLight<GreenLight>>(
-                mm2px(Vec(8.0 + i * (34.0 / 7.0), 67.5)),
+                mm2px(Vec(6.9 + i * (32.4 / 7.0), 67.5)),
                 module,
                 SEQ1::EUCL1_1_LIGHT + i
             ));
 
             addChild(createLightCentered<TinyLight<GreenLight>>(
-                mm2px(Vec(8.0 + i * (34.0 / 7.0), 78)),
+                mm2px(Vec(6.9 + i * (32.4 / 7.0), 78)),
                 module,
                 SEQ1::EUCL1_9_LIGHT + i
             ));
@@ -524,13 +598,13 @@ struct SEQ1Widget : ModuleWidget {
         
         for (int i = 0; i < 8; i++) {
             addChild(createLightCentered<TinyLight<YellowLight>>(
-                mm2px(Vec(8.0 + i * (34.0 / 7.0), 70)),
+                mm2px(Vec(6.9 + i * (32.4 / 7.0), 70)),
                 module,
                 SEQ1::EUCL2_1_LIGHT + i
             ));
 
             addChild(createLightCentered<TinyLight<YellowLight>>(
-                mm2px(Vec(8.0 + i * (34.0 / 7.0), 80.5)),
+                mm2px(Vec(6.9 + i * (32.4 / 7.0), 80.5)),
                 module,
                 SEQ1::EUCL2_9_LIGHT + i
             ));
@@ -538,13 +612,13 @@ struct SEQ1Widget : ModuleWidget {
         
         for (int i = 0; i < 8; i++) {
             addChild(createLightCentered<TinyLight<BlueLight>>(
-                mm2px(Vec(8.0 + i * (34.0 / 7.0), 72.5)),
+                mm2px(Vec(6.9 + i * (32.4 / 7.0), 72.5)),
                 module,
                 SEQ1::EUCL3_1_LIGHT + i
             ));
 
             addChild(createLightCentered<TinyLight<BlueLight>>(
-                mm2px(Vec(8.0 + i * (34.0 / 7.0), 83)),
+                mm2px(Vec(6.9 + i * (32.4 / 7.0), 83)),
                 module,
                 SEQ1::EUCL3_9_LIGHT + i
             ));
@@ -552,216 +626,216 @@ struct SEQ1Widget : ModuleWidget {
         
         // C
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 15)),
+            mm2px(Vec(51.0, 15)),
             module,
             SEQ1::NOTE_C_PARAM
         ));
         addChild(createLightCentered<MediumLight<WhiteLight>>(
-            mm2px(Vec(56, 15)),
+            mm2px(Vec(56.2, 15)),
             module,
             SEQ1::NOTE_C_LIGHT
         ));
 
         // C#
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 24)),
+            mm2px(Vec(51.0, 24)),
             module,
             SEQ1::NOTE_CS_PARAM
         ));
         addChild(createLightCentered<SmallLight<WhiteLight>>(
-            mm2px(Vec(56, 24)),
+            mm2px(Vec(56.2, 24)),
             module,
             SEQ1::NOTE_CS_LIGHT
         ));
 
         // D
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 33)),
+            mm2px(Vec(51.0, 33)),
             module,
             SEQ1::NOTE_D_PARAM
         ));
         addChild(createLightCentered<MediumLight<WhiteLight>>(
-            mm2px(Vec(56, 33)),
+            mm2px(Vec(56.2, 33)),
             module,
             SEQ1::NOTE_D_LIGHT
         ));
 
         // D#
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 42)),
+            mm2px(Vec(51.0, 42)),
             module,
             SEQ1::NOTE_DS_PARAM
         ));
         addChild(createLightCentered<SmallLight<WhiteLight>>(
-            mm2px(Vec(56, 42)),
+            mm2px(Vec(56.2, 42)),
             module,
             SEQ1::NOTE_DS_LIGHT
         ));
 
         // E
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 51)),
+            mm2px(Vec(51.0, 51)),
             module,
             SEQ1::NOTE_E_PARAM
         ));
         addChild(createLightCentered<MediumLight<WhiteLight>>(
-            mm2px(Vec(56, 51)),
+            mm2px(Vec(56.2, 51)),
             module,
             SEQ1::NOTE_E_LIGHT
         ));
 
         // F
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 60)),
+            mm2px(Vec(51.0, 60)),
             module,
             SEQ1::NOTE_F_PARAM
         ));
         addChild(createLightCentered<MediumLight<WhiteLight>>(
-            mm2px(Vec(56, 60)),
+            mm2px(Vec(56.2, 60)),
             module,
             SEQ1::NOTE_F_LIGHT
         ));
 
         // F#
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 69)),
+            mm2px(Vec(51.0, 69)),
             module,
             SEQ1::NOTE_FS_PARAM
         ));
         addChild(createLightCentered<SmallLight<WhiteLight>>(
-            mm2px(Vec(56, 69)),
+            mm2px(Vec(56.2, 69)),
             module,
             SEQ1::NOTE_FS_LIGHT
         ));
 
         // G
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 78)),
+            mm2px(Vec(51.0, 78)),
             module,
             SEQ1::NOTE_G_PARAM
         ));
         addChild(createLightCentered<MediumLight<WhiteLight>>(
-            mm2px(Vec(56, 78)),
+            mm2px(Vec(56.2, 78)),
             module,
             SEQ1::NOTE_G_LIGHT
         ));
 
         // G#
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 87)),
+            mm2px(Vec(51.0, 87)),
             module,
             SEQ1::NOTE_GS_PARAM
         ));
         addChild(createLightCentered<SmallLight<WhiteLight>>(
-            mm2px(Vec(56, 87)),
+            mm2px(Vec(56.2, 87)),
             module,
             SEQ1::NOTE_GS_LIGHT
         ));
 
         // A
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 96)),
+            mm2px(Vec(51.0, 96)),
             module,
             SEQ1::NOTE_A_PARAM
         ));
         addChild(createLightCentered<MediumLight<WhiteLight>>(
-            mm2px(Vec(56, 96)),
+            mm2px(Vec(56.2, 96)),
             module,
             SEQ1::NOTE_A_LIGHT
         ));
 
         // A#
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 105)),
+            mm2px(Vec(51.0, 105)),
             module,
             SEQ1::NOTE_AS_PARAM
         ));
         addChild(createLightCentered<SmallLight<WhiteLight>>(
-            mm2px(Vec(56, 105)),
+            mm2px(Vec(56.2, 105)),
             module,
             SEQ1::NOTE_AS_LIGHT
         ));
 
         // B
         addParam(createParamCentered<TL1105>(
-            mm2px(Vec(50, 114)),
+            mm2px(Vec(51.0, 114)),
             module,
             SEQ1::NOTE_B_PARAM
         ));
         addChild(createLightCentered<MediumLight<WhiteLight>>(
-            mm2px(Vec(56, 114)),
+            mm2px(Vec(56.2, 114)),
             module,
             SEQ1::NOTE_B_LIGHT
         ));
         
-        addParam(createParamCentered<LEDSliderGreen>(
-            mm2px(Vec(14, 42)),
+        addParam(createParamCentered<SeqSlider>(
+            mm2px(Vec(13.0, 42.5)),
             module,
             SEQ1::GENERATE_PARAM
         ));
         
-        addParam(createParamCentered<RoundLargeBlackKnob>(
-            mm2px(Vec(33, 30)),
+        addParam(createParamCentered<SeqKnob>(
+            mm2px(Vec(33.0, 32.2)),
             module,
             SEQ1::SCALE_PARAM
         ));
         
-        addParam(createParamCentered<RoundLargeBlackKnob>(
-            mm2px(Vec(33, 50)),
+        addParam(createParamCentered<SeqKnob>(
+            mm2px(Vec(33.0, 50.8)),
             module,
             SEQ1::LENGTH_PARAM
         ));
         
-        addParam(createParamCentered<RoundLargeBlackKnob>(
-            mm2px(Vec(11, 94)),
+        addParam(createParamCentered<SeqKnob>(
+            mm2px(Vec(9.1, 94.6)),
             module,
             SEQ1::EUCL1_PARAM
         ));
         
-        addParam(createParamCentered<RoundLargeBlackKnob>(
-            mm2px(Vec(25, 94)),
+        addParam(createParamCentered<SeqKnob>(
+            mm2px(Vec(22.4, 94.6)),
             module,
             SEQ1::EUCL2_PARAM
         ));
         
-        addParam(createParamCentered<RoundLargeBlackKnob>(
-            mm2px(Vec(39, 94)),
+        addParam(createParamCentered<SeqKnob>(
+            mm2px(Vec(35.7, 94.6)),
             module,
             SEQ1::EUCL3_PARAM
         ));
         
         addInput(createInputCentered<PJ301MPort>(
-            mm2px(Vec(9, 14)),
+            mm2px(Vec(9.0, 14.9)),
             module,
             SEQ1::CLOCK_INPUT
         ));
 
         addInput(createInputCentered<PJ301MPort>(
-            mm2px(Vec(20, 14)),
+            mm2px(Vec(20.0, 14.9)),
             module,
             SEQ1::RESET_INPUT
         ));
 
         addOutput(createOutputCentered<PJ301MPort>(
-            mm2px(Vec(9.5, 110)),
+            mm2px(Vec(8.6, 113.7)),
             module,
             SEQ1::TRIG1_OUTPUT
         ));
 
         addOutput(createOutputCentered<PJ301MPort>(
-            mm2px(Vec(18.5, 110)),
+            mm2px(Vec(17.8, 113.7)),
             module,
             SEQ1::TRIG2_OUTPUT
         ));
 
         addOutput(createOutputCentered<PJ301MPort>(
-            mm2px(Vec(27.5, 110)),
+            mm2px(Vec(27.0, 113.7)),
             module,
             SEQ1::TRIG3_OUTPUT
         ));
 
         addOutput(createOutputCentered<PJ301MPort>(
-            mm2px(Vec(40, 110)),
+            mm2px(Vec(37.0, 113.7)),
             module,
             SEQ1::CV_OUTPUT
         ));
@@ -770,6 +844,39 @@ struct SEQ1Widget : ModuleWidget {
     
     void appendContextMenu(Menu* menu) override {
         SEQ1* module = dynamic_cast<SEQ1*>(this->module);
+
+        menu->addChild(new MenuSeparator());
+
+        struct CvSourceItem : MenuItem {
+            SEQ1* module;
+            int source;
+
+            void onAction(const event::Action& e) override {
+                module->cvSampleSource = source;
+                module->heldCvValid = false;
+            }
+        };
+
+        static const char* const cvSourceNames[4] = {
+            "Continuous", "Trigger 1", "Trigger 2", "Trigger 3"
+        };
+
+        menu->addChild(createSubmenuItem(
+            "V/Oct sample & hold",
+            cvSourceNames[module->cvSampleSource],
+            [=](Menu* menu) {
+                for (int i = 0; i < 4; i++) {
+                    CvSourceItem* item = createMenuItem<CvSourceItem>(
+                        cvSourceNames[i]
+                    );
+                    item->rightText =
+                        CHECKMARK(module->cvSampleSource == i);
+                    item->module = module;
+                    item->source = i;
+                    menu->addChild(item);
+                }
+            }
+        ));
 
         menu->addChild(new MenuSeparator());
 

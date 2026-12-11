@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="8.0mm" height="20.0mm" viewBox="0 0 8.0 20.0"><defs>
+<radialGradient id="gKnurl" cx="0.5" cy="0.5" r="0.5"><stop offset="0.55" stop-color="#0b0b0b"/><stop offset="0.9" stop-color="#262626"/><stop offset="1" stop-color="#050505"/></radialGradient>
+<linearGradient id="gBevel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4a4a"/><stop offset="0.5" stop-color="#101010"/><stop offset="1" stop-color="#000"/></linearGradient>
+<radialGradient id="gBrass" cx="0.38" cy="0.32" r="0.8"><stop offset="0" stop-color="#f6e7b4"/><stop offset="0.45" stop-color="#cdb06a"/><stop offset="1" stop-color="#6e5524"/></radialGradient>
+<linearGradient id="gCap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3a3a"/><stop offset="0.45" stop-color="#151515"/><stop offset="1" stop-color="#050505"/></linearGradient>
+<linearGradient id="gSlot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000"/><stop offset="0.5" stop-color="#1b1b1b"/><stop offset="1" stop-color="#000"/></linearGradient>
+<linearGradient id="gChrome" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7a7a7a"/><stop offset="0.35" stop-color="#f1f1f1"/><stop offset="1" stop-color="#6a6a6a"/></linearGradient>
+<radialGradient id="gNut" cx="0.4" cy="0.35" r="0.8"><stop offset="0" stop-color="#f0f0f0"/><stop offset="1" stop-color="#5c5c5c"/></radialGradient>
+<radialGradient id="gScrew" cx="0.4" cy="0.35" r="0.8"><stop offset="0" stop-color="#8a8a8a"/><stop offset="1" stop-color="#1c1c1c"/></radialGradient>
+<radialGradient id="gJack" cx="0.4" cy="0.35" r="0.8"><stop offset="0" stop-color="#e8e8e8"/><stop offset="1" stop-color="#5a5a5a"/></radialGradient>
+</defs><g transform="translate(0,0)"><rect x="2.65" y="1.0" width="2.7" height="18.0" rx="1.35" fill="#000" stroke="#3a3a3a" stroke-width="0.18"/><rect x="3.2" y="1.6" width="1.6" height="16.8" rx="0.8" fill="url(#gSlot)"/><circle cx="4.0" cy="2.0" r="0.38" fill="#e4702d"/></g></svg>

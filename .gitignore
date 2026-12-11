@@ -10,3 +10,8 @@
 /build
 /dep
 /dist
+
+# Local build/test leftovers
+*.o
+*.vcvplugin
+/_backup_prima_pannello_vintage/
