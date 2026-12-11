@@ -75,11 +75,11 @@ struct Rumble : Module {
 		configSwitch(CLOCK_MODE_PARAM, 0.f, 1.f, 0.f, "Clock mode", {"16THS", "TRIPLETS"});
 		auto* duckQuantity = configParam<DuckParamQuantity>(
 			DUCK_PARAM, 0.f, 1.f, bruer::StereoDuck::kDefaultControl, "Duck recovery", "%");
-		duckQuantity->displayPrecision = 1;
+		duckQuantity->displayPrecision = 3;
 		configParam(CLIP_PARAM, 0.f, 1.f, 0.f, "Clip drive", " dB", 0.f, bruer::StereoLinkedClipper4x::kMaxDriveDb);
 		auto* compThreshold = configParam(COMP_THRESHOLD_PARAM, 0.f, 1.f,
-			bruer::StereoLinkedCompressor::kDefaultThresholdControl, "Compressor threshold", " dBFS", -24.f, 24.f);
-		compThreshold->displayPrecision = 1;
+			1.f - bruer::StereoLinkedCompressor::kDefaultThresholdControl, "Compressor threshold", " dBFS", 0.f, -24.f);
+		compThreshold->displayPrecision = 3;
 
 		configInput(KICK_INPUT, "Kick audio");
 		configInput(CLOCK_INPUT, "Quarter-note clock");
@@ -164,7 +164,7 @@ struct Rumble : Module {
 		const bruer::StereoLinkedClipper4x::Output clipped = clipper.process(
 			mixLeft, mixRight, params[CLIP_PARAM].getValue());
 		const bruer::StereoLinkedCompressor::Output compressed = compressor.process(
-			clipped.left, clipped.right, params[COMP_THRESHOLD_PARAM].getValue());
+			clipped.left, clipped.right, 1.f - params[COMP_THRESHOLD_PARAM].getValue());
 		const bruer::StereoLowMono::Output finalMono = lowMono.process(compressed.left, compressed.right);
 		outputs[LEFT_OUTPUT].setVoltage(finalMono.left);
 		outputs[RIGHT_OUTPUT].setVoltage(finalMono.right);
