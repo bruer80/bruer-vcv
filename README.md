@@ -27,6 +27,7 @@ SEQ1 is a compact generative sequencer combining a Turing machine, an integrated
 * Three Euclidean trigger outputs
 * Independent Euclidean shifts
 * Reset and Clear functions
+* Optional V/Oct sample & hold: right-click the module and choose "V/Oct sample & hold" to sample the pitch only when Trigger 1, 2 or 3 fires (default: continuous)
 
 ### Controls
 
