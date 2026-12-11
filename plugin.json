@@ -22,7 +22,7 @@
     {
       "slug": "RUMBLE",
       "name": "RUMBLE",
-      "description": "Clock-synchronized audio delay taps",
+      "description": "Sub bass processor: clock-synced kick taps with space, color, duck, clip and compression",
       "tags": [
         "Effect",
         "Delay"
