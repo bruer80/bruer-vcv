@@ -18,6 +18,15 @@
         "Quantizer",
         "Clock generator"
       ]
+    },
+    {
+      "slug": "RUMBLE",
+      "name": "RUMBLE",
+      "description": "Clock-synchronized audio delay taps",
+      "tags": [
+        "Effect",
+        "Delay"
+      ]
     }
   ]
 }

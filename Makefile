@@ -21,3 +21,13 @@ DISTRIBUTABLES += $(wildcard presets)
 
 # Include the Rack plugin Makefile framework
 include $(RACK_DIR)/plugin.mk
+
+.PHONY: test-rumble-dsp
+test-rumble-dsp:
+	$(CXX) -std=c++11 -O2 -Isrc tests/rumble_duck_range_test.cpp -o /tmp/rumble_duck_range_test
+	/tmp/rumble_duck_range_test
+	$(CXX) -std=c++11 -O2 -Isrc tests/rumble_dynamics_test.cpp -o /tmp/rumble_dynamics_test
+	/tmp/rumble_dynamics_test
+	$(CXX) -std=c++11 -O2 -Isrc tests/rumble_low_mono_test.cpp -o /tmp/rumble_low_mono_test
+	/tmp/rumble_low_mono_test
+	python3 tests/rumble_routing_test.py
