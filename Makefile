@@ -23,11 +23,18 @@ DISTRIBUTABLES += $(wildcard presets)
 include $(RACK_DIR)/plugin.mk
 
 .PHONY: test-rumble-dsp
+# The DSP tests are built twice: at -O2 and at -O0. Rack builds plugins as
+# C++11, and at -O0 the compiler stops folding most static constexpr members
+# into the code, so a member missing from src/rumble_constants.cpp usually fails
+# the link here instead of only on the VCV Library build machines.
+RUMBLE_TESTS := rumble_duck_range_test rumble_dynamics_test rumble_low_mono_test
+RUMBLE_TEST_FLAGS := -std=c++11 -Isrc
 test-rumble-dsp:
-	$(CXX) -std=c++11 -O2 -Isrc tests/rumble_duck_range_test.cpp -o /tmp/rumble_duck_range_test
-	/tmp/rumble_duck_range_test
-	$(CXX) -std=c++11 -O2 -Isrc tests/rumble_dynamics_test.cpp -o /tmp/rumble_dynamics_test
-	/tmp/rumble_dynamics_test
-	$(CXX) -std=c++11 -O2 -Isrc tests/rumble_low_mono_test.cpp -o /tmp/rumble_low_mono_test
-	/tmp/rumble_low_mono_test
+	@for opt in -O2 -O0; do \
+		for test in $(RUMBLE_TESTS); do \
+			echo "== $$test $$opt"; \
+			$(CXX) $(RUMBLE_TEST_FLAGS) $$opt tests/$$test.cpp src/rumble_constants.cpp -o /tmp/$$test || exit 1; \
+			/tmp/$$test || exit 1; \
+		done; \
+	done
 	python3 tests/rumble_routing_test.py
