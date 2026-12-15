@@ -1,7 +1,6 @@
 # BRUER
-# BRUER
 
-Generative modules for VCV Rack.
+Modules for VCV Rack.
 
 SEQ1 and RUMBLE are available in the [VCV Library](https://library.vcvrack.com/Bruer).
 
@@ -63,6 +62,8 @@ Many thanks to the original developers for making their work available to the co
 ## RUMBLE
 
 RUMBLE is a sub bass processor: it builds clock-synced echoes of a kick drum, sends them through a stereo reverb and mixes the result back under the dry kick.
+
+<img src="docs/rumble-panel.png" alt="RUMBLE panel" width="260">
 
 ### Features
 
