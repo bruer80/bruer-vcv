@@ -10,7 +10,7 @@ https://github.com/bruer80/bruer-vcv
 Support development:
 https://buymeacoffee.com/bruer
 
-![SEQ1](screenshot.png)
+<img src="docs/seq1-panel.png" alt="SEQ1 panel" width="260">
 
 ## SEQ1
 
